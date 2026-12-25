@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta
+      name="description"
+      content="Mochi Blade — A cute, touch-friendly 3D infinite platformer with solid physics, sword combat, power-ups, and procedural sky islands."
+    />
+    <meta name="theme-color" content="#70c4ff" />
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ccircle cx='32' cy='36' r='22' fill='%23fff5e4' stroke='%232a2438' stroke-width='4'/%3E%3Ccircle cx='24' cy='34' r='3.5' fill='%232a2438'/%3E%3Ccircle cx='40' cy='34' r='3.5' fill='%232a2438'/%3E%3Cellipse cx='19' cy='40' rx='4' ry='2.5' fill='%23ff8fa3'/%3E%3Cellipse cx='45' cy='40' rx='4' ry='2.5' fill='%23ff8fa3'/%3E%3Cpath d='M32 14 C32 6 42 4 44 10 C38 14 34 15 32 14Z' fill='%234fd17b'/%3E%3C/svg%3E"
+    />
+    <title>Mochi Blade — Infinite Sky Isles</title>
+  </head>
+  <body>
+    <div id="game-root">
+      <canvas id="game-canvas" aria-label="Mochi Blade 3D Game Canvas"></canvas>
+
+      <!-- Subtle floating FX container for damage/XP numbers -->
+      <div id="floating-text-layer" aria-hidden="true"></div>
+
+      <!-- In-game HUD -->
+      <div id="hud" class="hidden" aria-live="polite">
+        <div class="hud-top">
+          <div class="hud-left">
+            <div class="stat-pill hp-pill" id="hp-bar" aria-label="Health"></div>
+            <div class="xp-block">
+              <div class="xp-meta">
+                <span id="hud-level" class="lvl-badge">LV 1</span>
+                <span id="hud-stage" class="stage-label">STAGE 1</span>
+              </div>
+              <div class="xp-track">
+                <div id="xp-fill" class="xp-fill" style="width: 0%"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="hud-right">
+            <div class="stat-pill score-pill">
+              <span class="coin-dot" aria-hidden="true">★</span>
+              <span id="hud-score">0</span>
+            </div>
+            <div class="stat-pill ko-pill" title="Enemies defeated">
+              <span class="ko-icon" aria-hidden="true">⚔</span>
+              <span id="hud-ko">0</span>
+            </div>
+            <button
+              id="btn-mute"
+              class="icon-btn"
+              type="button"
+              aria-label="Toggle sound"
+              title="Sound"
+            >
+              🔊
+            </button>
+            <button
+              id="btn-pause"
+              class="icon-btn"
+              type="button"
+              aria-label="Pause game"
+              title="Pause"
+            >
+              ❚❚
+            </button>
+          </div>
+        </div>
+
+        <!-- Active Power-Up Chips -->
+        <div id="buff-strip" class="buff-strip"></div>
+
+        <!-- Mini-Boss Health Bar -->
+        <div id="boss-hud" class="boss-hud hidden">
+          <div class="boss-name">
+            <span class="boss-crown">♛</span>
+            <span id="boss-name-text">King Grump</span>
+          </div>
+          <div class="boss-track">
+            <div id="boss-hp-fill" class="boss-hp-fill" style="width: 100%"></div>
+          </div>
+        </div>
+
+        <!-- Stage Banner Toast -->
+        <div id="stage-banner" class="stage-banner hidden">
+          <div id="stage-banner-sub" class="banner-sub">STAGE 1</div>
+          <div id="stage-banner-title" class="banner-title">Sunlit Meadow</div>
+        </div>
+
+        <!-- Subtle bottom goal compass -->
+        <div id="goal-pill" class="goal-pill">
+          <span class="goal-arrow" id="goal-arrow">▲</span>
+          <span id="goal-dist">0m</span>
+        </div>
+      </div>
+
+      <!-- Touch Controls (left joystick + right chunky action buttons) -->
+      <div id="touch-layer" class="hidden" aria-hidden="true">
+        <div id="joystick-zone" class="joystick-zone">
+          <div id="joystick-base" class="joystick-base">
+            <div id="joystick-knob" class="joystick-knob"></div>
+          </div>
+        </div>
+
+        <div class="action-pad">
+          <button
+            id="btn-dash"
+            class="touch-btn btn-dash"
+            type="button"
+            aria-label="Dash"
+          >
+            <svg viewBox="0 0 24 24" class="btn-svg">
+              <path
+                d="M4 12h11m-4-5l5 5-5 5M17 7l3 5-3 5"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            <span class="btn-label">DASH</span>
+            <svg viewBox="0 0 100 100" class="cd-ring">
+              <circle
+                id="dash-cd-circle"
+                cx="50"
+                cy="50"
+                r="45"
+                fill="none"
+                stroke="rgba(255,255,255,0.9)"
+                stroke-width="6"
+                stroke-dasharray="283"
+                stroke-dashoffset="0"
+              />
+            </svg>
+          </button>
+
+          <button
+            id="btn-slash"
+            class="touch-btn btn-slash"
+            type="button"
+            aria-label="Sword slash"
+          >
+            <svg viewBox="0 0 24 24" class="btn-svg">
+              <path
+                d="M14.5 17.5L3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            <span class="btn-label">SLASH</span>
+          </button>
+
+          <button
+            id="btn-jump"
+            class="touch-btn btn-jump"
+            type="button"
+            aria-label="Jump"
+          >
+            <svg viewBox="0 0 24 24" class="btn-svg">
+              <path
+                d="M12 19V6m-6 6l6-6 6 6"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2.7"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+            <span class="btn-label">JUMP</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Title Overlay (live 3D hero showcase visible right behind!) -->
+      <div id="title-screen" class="overlay-screen title-screen">
+        <div class="title-card">
+          <div class="game-emblem">
+            <span class="emblem-star">✦</span>
+            <span>INFINITE SKY ISLES</span>
+            <span class="emblem-star">✦</span>
+          </div>
+          <h1 class="game-title">Mochi Blade</h1>
+          <p class="game-subtitle">
+            Run, double-jump, bounce, and slash your way across endless floating
+            islands with rock-solid physics.
+          </p>
+
+          <div class="title-actions">
+            <button id="btn-play" class="cta-btn primary-cta" type="button">
+              PLAY NOW
+            </button>
+            <button id="btn-concept" class="cta-btn ghost-cta" type="button">
+              CONTROLS &amp; TIPS
+            </button>
+          </div>
+
+          <div class="best-strip" id="best-strip">
+            <span>BEST STAGE <strong id="best-stage">1</strong></span>
+            <span class="sep">•</span>
+            <span>HIGH SCORE <strong id="best-score">0</strong></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Controls / Tips Modal -->
+      <div id="tips-modal" class="overlay-screen hidden">
+        <div class="modal-card">
+          <h2>How to Play</h2>
+          <div class="tips-grid">
+            <div class="tip-row">
+              <span class="tip-badge">MOVE</span>
+              <span>Drag left thumbstick (or <strong>WASD / Arrows</strong>)</span>
+            </div>
+            <div class="tip-row">
+              <span class="tip-badge">JUMP</span>
+              <span>Tap <strong>JUMP</strong> / <strong>Space</strong> (double-jump!)</span>
+            </div>
+            <div class="tip-row">
+              <span class="tip-badge">SLASH</span>
+              <span>Tap <strong>SLASH</strong> / <strong>J / Click</strong> to break crates &amp; KO foes</span>
+            </div>
+            <div class="tip-row">
+              <span class="tip-badge">DASH</span>
+              <span>Tap <strong>DASH</strong> / <strong>Shift</strong> to dodge &amp; zip gaps</span>
+            </div>
+            <div class="tip-row">
+              <span class="tip-badge">STOMP</span>
+              <span>Jump on top of Grump Blobs &amp; Imps to bounce &amp; KO them!</span>
+            </div>
+            <div class="tip-row">
+              <span class="tip-badge">POWER</span>
+              <span>Smash crates for Giant Blade, Star Shield, Turbo Berry &amp; Magnet!</span>
+            </div>
+          </div>
+          <p class="tip-foot">
+            Tip: On desktop, drag on the top area of the canvas to gently orbit
+            the camera. Android landscape or portrait touch both work!
+          </p>
+          <button id="btn-close-tips" class="cta-btn primary-cta" type="button">
+            GOT IT
+          </button>
+        </div>
+      </div>
+
+      <!-- Level Up Upgrade Picker -->
+      <div id="levelup-modal" class="overlay-screen hidden">
+        <div class="modal-card levelup-card">
+          <div class="lvlup-kicker">LEVEL UP!</div>
+          <h2 id="lvlup-heading">Choose a Blessing</h2>
+          <div id="upgrade-cards" class="upgrade-cards"></div>
+        </div>
+      </div>
+
+      <!-- Pause Screen -->
+      <div id="pause-modal" class="overlay-screen hidden">
+        <div class="modal-card small-card">
+          <h2>Paused</h2>
+          <div class="modal-stats">
+            <div><span class="k">Stage</span><strong id="p-stage">1</strong></div>
+            <div><span class="k">Level</span><strong id="p-level">1</strong></div>
+            <div><span class="k">Score</span><strong id="p-score">0</strong></div>
+          </div>
+          <div class="stack-btns">
+            <button id="btn-resume" class="cta-btn primary-cta" type="button">
+              RESUME
+            </button>
+            <button id="btn-restart-stage" class="cta-btn ghost-cta" type="button">
+              RESTART STAGE
+            </button>
+            <button id="btn-new-run" class="cta-btn ghost-cta" type="button">
+              NEW RUN
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Game Over Screen -->
+      <div id="gameover-modal" class="overlay-screen hidden">
+        <div class="modal-card small-card">
+          <div class="go-kicker">OH NO, MOCHI!</div>
+          <h2>Adventure Ended</h2>
+          <div class="modal-stats">
+            <div><span class="k">Stage</span><strong id="go-stage">1</strong></div>
+            <div><span class="k">Score</span><strong id="go-score">0</strong></div>
+            <div><span class="k">KO'd</span><strong id="go-ko">0</strong></div>
+          </div>
+          <div class="stack-btns">
+            <button id="btn-retry" class="cta-btn primary-cta" type="button">
+              PLAY AGAIN
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

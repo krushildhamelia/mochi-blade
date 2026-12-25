@@ -1,0 +1,11 @@
+{
+  "appId": "com.krushildhamelia.mochiblade",
+  "appName": "Mochi Blade",
+  "webDir": "dist",
+  "backgroundColor": "#6cc2ff",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": false,
+    "webContentsDebuggingEnabled": true
+  }
+}
