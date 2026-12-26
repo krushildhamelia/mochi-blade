@@ -39,6 +39,14 @@ A cute, touch-friendly 3D infinite-stage action platformer built with **Three.js
    - Choose `patch`, `minor`, or `major`, optionally add extra release notes, and toggle automatic APK attachment.
    - Automatically bumps `package.json`, increments `versionCode` and updates `versionName` in `android/app/build.gradle`, commits & pushes tag `vX.Y.Z`, creates the GitHub Release, and chains into `build-apk.yml` to attach the APK.
 
+- **3D Stage Selector Carousel:** Interactive floating miniature biome islands with earned 1–3 star gems, Boss crowns (`♛`), locked previews, swipe controls, and fair starter level scaling when jumping ahead.
+- **Mochi Shop, Remove Ads & All-Ages Compliance:** Spend earned Star Coins on consumable power-ups (usable mid-run from your HUD pouch), plus feature-flagged AdMob / AdSense H5 ad hooks (`adsEnabled: false` by default), Play Billing stubs (`remove_ads`), a Neutral Age Screen, and a Parental Gate.
+
+## Documentation
+
+- **[RELEASING.md](./RELEASING.md)** — Commit, push, version bumping, APK builds, Android release signing, and Play Store checklist.
+- **[COMPLIANCE_AND_MONETIZATION.md](./COMPLIANCE_AND_MONETIZATION.md)** — AdMob vs AdSense H5, flipping feature flags after approval, child-safe ad filtering (COPPA, GDPR-K, PIPEDA, Play Families), and Remove Ads setup.
+
 ## Commit, Push & Release (Quick Reference)
 
 Full step-by-step instructions, Android release signing setup, Play Store checklist, and troubleshooting are in **[RELEASING.md](./RELEASING.md)**.

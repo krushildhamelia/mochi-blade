@@ -82,6 +82,9 @@
         <!-- Active Power-Up Chips -->
         <div id="buff-strip" class="buff-strip"></div>
 
+        <!-- Quick-Use Owned Power-Up Pouch -->
+        <div id="inventory-bar" class="inventory-bar" aria-label="Power-up pouch"></div>
+
         <!-- Mini-Boss Health Bar -->
         <div id="boss-hud" class="boss-hud hidden">
           <div class="boss-name">
@@ -205,8 +208,21 @@
             <button id="btn-play" class="cta-btn primary-cta" type="button">
               PLAY NOW
             </button>
-            <button id="btn-concept" class="cta-btn ghost-cta" type="button">
-              CONTROLS &amp; TIPS
+            <button id="btn-stages" class="cta-btn mint-cta" type="button">
+              STAGES
+            </button>
+            <button id="btn-shop" class="cta-btn amber-cta" type="button">
+              SHOP
+            </button>
+          </div>
+
+          <div class="title-sub-links">
+            <button id="btn-concept" class="text-link-btn" type="button">
+              Controls &amp; Tips
+            </button>
+            <span class="sep">•</span>
+            <button id="btn-privacy" class="text-link-btn" type="button">
+              Privacy &amp; Safety
             </button>
           </div>
 
@@ -214,6 +230,155 @@
             <span>BEST STAGE <strong id="best-stage">1</strong></span>
             <span class="sep">•</span>
             <span>HIGH SCORE <strong id="best-score">0</strong></span>
+            <span class="sep">•</span>
+            <span>🪙 <strong id="title-wallet">100</strong></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Interactive 3D Stage Selector Overlay (live rotating biome islands behind!) -->
+      <div id="stage-select-overlay" class="stage-select-overlay hidden">
+        <div class="ss-top">
+          <button id="btn-ss-back" class="icon-pill-btn" type="button">
+            ‹ BACK
+          </button>
+          <div class="ss-heading">3D STAGE SELECT</div>
+          <div class="stat-pill score-pill">
+            <span aria-hidden="true">🪙</span>
+            <span id="ss-wallet">100</span>
+          </div>
+        </div>
+
+        <div class="ss-arrows">
+          <button id="btn-ss-prev" class="ss-arrow-btn" type="button" aria-label="Previous stage">
+            ‹
+          </button>
+          <button id="btn-ss-next" class="ss-arrow-btn" type="button" aria-label="Next stage">
+            ›
+          </button>
+        </div>
+
+        <div class="ss-bottom-card">
+          <div class="ss-meta-row">
+            <span id="ss-stage-badge" class="lvl-badge">STAGE 1</span>
+            <span id="ss-stars" class="ss-stars">☆☆☆</span>
+            <span id="ss-boss-tag" class="ss-boss-tag hidden">♛ BOSS</span>
+          </div>
+          <div id="ss-biome-name" class="ss-biome-name">Sunlit Meadow</div>
+          <div id="ss-detail" class="ss-detail">Best: 0 • Starts at LV 1</div>
+          <button id="btn-ss-play" class="cta-btn primary-cta ss-play-btn" type="button">
+            PLAY STAGE 1
+          </button>
+        </div>
+      </div>
+
+      <!-- Mochi Shop Modal (Star Coin Power-Ups + Play Store Remove Ads / Packs) -->
+      <div id="shop-modal" class="overlay-screen hidden">
+        <div class="modal-card shop-card">
+          <div class="shop-header">
+            <h2>Mochi Shop</h2>
+            <div class="stat-pill score-pill">
+              <span aria-hidden="true">🪙</span>
+              <span id="shop-wallet">100</span>
+            </div>
+          </div>
+
+          <div class="shop-tabs">
+            <button id="tab-coins" class="shop-tab active" type="button">Power-Ups</button>
+            <button id="tab-store" class="shop-tab" type="button">Store &amp; Remove Ads</button>
+          </div>
+
+          <div id="shop-panel-coins" class="shop-list"></div>
+
+          <div id="shop-panel-store" class="shop-list hidden">
+            <div id="ad-status-pill" class="ad-status-pill"></div>
+            <div id="store-packs-list" class="shop-list-inner"></div>
+            <button id="btn-rewarded-coins" class="cta-btn mint-cta shop-wide-btn" type="button">
+              Watch Optional Ad (+50 🪙)
+            </button>
+            <button id="btn-restore-purchases" class="text-link-btn" type="button">
+              Restore Purchases
+            </button>
+          </div>
+
+          <p id="shop-toast" class="shop-toast hidden"></p>
+
+          <button id="btn-close-shop" class="cta-btn ghost-cta" type="button">
+            CLOSE
+          </button>
+        </div>
+      </div>
+
+      <!-- Neutral Age Screen (COPPA / GDPR-K / PIPEDA / Google Play Families) -->
+      <div id="age-modal" class="overlay-screen hidden">
+        <div class="modal-card small-card">
+          <div class="lvlup-kicker">ALL-AGES SAFETY</div>
+          <h2>Select Age Group</h2>
+          <p class="tip-foot">
+            Used only on your device to keep ads child-safe and compliant. No
+            personal info is collected or sent.
+          </p>
+          <div class="stack-btns">
+            <button class="cta-btn ghost-cta age-choice-btn" data-age="under13" type="button">
+              Under 13
+            </button>
+            <button class="cta-btn ghost-cta age-choice-btn" data-age="teen13_17" type="button">
+              13 – 17
+            </button>
+            <button class="cta-btn ghost-cta age-choice-btn" data-age="adult18" type="button">
+              18 or Older
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Parental Gate (required before real-money store or external links) -->
+      <div id="parental-gate-modal" class="overlay-screen hidden">
+        <div class="modal-card small-card">
+          <div class="go-kicker">GROWN-UP CHECK</div>
+          <h2>Parental Gate</h2>
+          <p id="pg-question" class="pg-question">Ask a grown-up: What is 8 + 9?</p>
+          <input
+            id="pg-input"
+            class="pg-input"
+            type="number"
+            inputmode="numeric"
+            placeholder="Enter answer"
+            aria-label="Parental gate answer"
+          />
+          <p id="pg-error" class="pg-error hidden">Incorrect — please try again.</p>
+          <div class="title-actions">
+            <button id="btn-pg-cancel" class="cta-btn ghost-cta" type="button">CANCEL</button>
+            <button id="btn-pg-submit" class="cta-btn primary-cta" type="button">CONTINUE</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Privacy & Child Safety Summary Modal -->
+      <div id="privacy-modal" class="overlay-screen hidden">
+        <div class="modal-card">
+          <h2>Privacy &amp; Safety</h2>
+          <div class="tips-grid">
+            <div class="tip-row">
+              <span class="tip-badge">DATA</span>
+              <span>Progress, coins, and age group stay locally on your device only.</span>
+            </div>
+            <div class="tip-row">
+              <span class="tip-badge">ADS</span>
+              <span>Ads are currently <strong>OFF</strong> behind a feature flag until approved. When enabled, all-ages mode enforces <strong>G-rated, non-personalized</strong> ads.</span>
+            </div>
+            <div class="tip-row">
+              <span class="tip-badge">SHOP</span>
+              <span>Power-ups can be earned freely with in-game Star Coins. Real-money purchases &amp; Remove Ads are protected by a Parental Gate.</span>
+            </div>
+          </div>
+          <div class="title-actions">
+            <button id="btn-change-age" class="cta-btn ghost-cta" type="button">
+              CHANGE AGE GROUP
+            </button>
+            <button id="btn-close-privacy" class="cta-btn primary-cta" type="button">
+              CLOSE
+            </button>
           </div>
         </div>
       </div>
@@ -244,13 +409,13 @@
               <span>Jump on top of Grump Blobs &amp; Imps to bounce &amp; KO them!</span>
             </div>
             <div class="tip-row">
-              <span class="tip-badge">POWER</span>
-              <span>Smash crates for Giant Blade, Star Shield, Turbo Berry &amp; Magnet!</span>
+              <span class="tip-badge">SHOP</span>
+              <span>Earn Star Coins to buy power-ups, then tap them in the top pouch!</span>
             </div>
           </div>
           <p class="tip-foot">
-            Tip: On desktop, drag on the top area of the canvas to gently orbit
-            the camera. Android landscape or portrait touch both work!
+            Tip: In 3D Stage Select, swipe left/right or use the arrows to spin
+            through unlocked biome islands!
           </p>
           <button id="btn-close-tips" class="cta-btn primary-cta" type="button">
             GOT IT
@@ -280,11 +445,17 @@
             <button id="btn-resume" class="cta-btn primary-cta" type="button">
               RESUME
             </button>
+            <button id="btn-pause-shop" class="cta-btn amber-cta" type="button">
+              MOCHI SHOP
+            </button>
             <button id="btn-restart-stage" class="cta-btn ghost-cta" type="button">
               RESTART STAGE
             </button>
             <button id="btn-new-run" class="cta-btn ghost-cta" type="button">
               NEW RUN
+            </button>
+            <button id="btn-pause-stages" class="cta-btn ghost-cta" type="button">
+              3D STAGE SELECT
             </button>
           </div>
         </div>
@@ -303,6 +474,9 @@
           <div class="stack-btns">
             <button id="btn-retry" class="cta-btn primary-cta" type="button">
               PLAY AGAIN
+            </button>
+            <button id="btn-go-stages" class="cta-btn ghost-cta" type="button">
+              3D STAGE SELECT
             </button>
           </div>
         </div>

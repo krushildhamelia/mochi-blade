@@ -4,6 +4,7 @@
 
 import * as THREE from 'three';
 import {
+  BIOMES,
   PHYSICS,
   POWERUPS,
   UPGRADES,
@@ -19,6 +20,8 @@ import {
 } from './physics.js';
 import { createEnemyMesh, createMochiHero } from './character.js';
 import { generateStage } from './stageGenerator.js';
+import { buildStageDiorama } from './stageSelector3d.js';
+import { store } from './monetization.js';
 
 export class MochiGameEngine {
   constructor(canvas, callbacks) {
@@ -85,6 +88,16 @@ export class MochiGameEngine {
     // Stage container
     this.stageGroup = new THREE.Group();
     this.scene.add(this.stageGroup);
+
+    // 3D Stage Selector Carousel container (reuses single WebGL context!)
+    this.selectorGroup = new THREE.Group();
+    this.selectorGroup.visible = false;
+    this.scene.add(this.selectorGroup);
+    this.selectorDioramas = [];
+    this.selectedStage = 1;
+    this.selectorScroll = 0;
+    this.selectorMaxShown = 6;
+    this.stageKos = 0;
 
     // Ambient biome drifting particles
     this.ambientParticles = null;
@@ -297,18 +310,131 @@ export class MochiGameEngine {
   }
 
   startNewRun() {
+    this.startFromStage(1);
+  }
+
+  startFromStage(stageNum) {
     sound.unlock();
+    const target = Math.max(1, Math.min(stageNum, this.bestStage));
     this.resetRunState();
-    this.loadStage(1, false);
+    this.stageKos = 0;
+
+    // Fair starter level scaling when launching directly into a higher unlocked stage!
+    if (target > 1) {
+      const bonusLevels = Math.floor((target - 1) / 2);
+      this.level = 1 + bonusLevels;
+      this.xpNeeded = Math.round(100 * Math.pow(1.22, bonusLevels));
+      this.stats.maxHp = Math.min(9, 5 + Math.floor(bonusLevels / 2));
+      this.stats.hp = this.stats.maxHp;
+      this.stats.swordDmg = 1 + Math.floor(bonusLevels / 2);
+      this.stats.swordRange = 2.35 + Math.min(1.2, bonusLevels * 0.16);
+      this.stats.runSpeed = PHYSICS.BASE_RUN_SPEED * (1 + Math.min(0.45, bonusLevels * 0.06));
+      this.stats.jumpVel = PHYSICS.BASE_JUMP_VEL * (1 + Math.min(0.28, bonusLevels * 0.04));
+      this.stats.magnetRadius = 2.3 * (1 + Math.min(1.2, bonusLevels * 0.2));
+    }
+
+    this._setSceneVisibilityForMode('playing');
+    this.loadStage(target, false);
     this.mode = 'playing';
     this.cb.onModeChange?.('playing');
     this._emitHud();
     this._showStageBanner();
   }
 
+  _setSceneVisibilityForMode(mode) {
+    const inSelector = mode === 'stageselect';
+    this.selectorGroup.visible = inSelector;
+    this.stageGroup.visible = !inSelector;
+    this.hero.root.visible = !inSelector;
+    this.hero.shadowRing.visible = !inSelector;
+  }
+
+  openStageSelector() {
+    sound.unlock();
+    while (this.selectorGroup.children.length > 0) {
+      this.selectorGroup.remove(this.selectorGroup.children[0]);
+    }
+    this.selectorDioramas = [];
+    this.selectorMaxShown = Math.max(this.bestStage + 2, 6);
+    this.selectedStage = Math.min(Math.max(1, this.selectedStage), this.bestStage);
+    this.selectorScroll = this.selectedStage - 1;
+
+    for (let s = 1; s <= this.selectorMaxShown; s++) {
+      const unlocked = s <= this.bestStage;
+      const rec = store.getStageRecord(s);
+      const diorama = buildStageDiorama(s, unlocked, rec.stars);
+      diorama.stageNum = s;
+      diorama.bestScore = rec.bestScore;
+      this.selectorGroup.add(diorama.group);
+      this.selectorDioramas.push(diorama);
+    }
+
+    this._setSceneVisibilityForMode('stageselect');
+    this.mode = 'stageselect';
+    this._updateSkyPalette(BIOMES[(this.selectedStage - 1) % BIOMES.length]);
+    this.cb.onModeChange?.('stageselect');
+    this._emitSelectorChange();
+  }
+
+  closeStageSelector() {
+    this._setSceneVisibilityForMode('title');
+    this.mode = 'title';
+    this._updateSkyPalette(BIOMES[(this.stageNum - 1) % BIOMES.length]);
+    this.cb.onModeChange?.('title');
+  }
+
+  shiftSelectedStage(delta) {
+    this.setSelectedStage(this.selectedStage + delta);
+  }
+
+  setSelectedStage(stageNum) {
+    const clamped = clamp(stageNum, 1, this.selectorMaxShown);
+    if (clamped === this.selectedStage) return;
+    this.selectedStage = clamped;
+    sound.coin();
+    this._updateSkyPalette(BIOMES[(this.selectedStage - 1) % BIOMES.length]);
+    this._emitSelectorChange();
+  }
+
+  _emitSelectorChange() {
+    const d = this.selectorDioramas[this.selectedStage - 1];
+    if (!d) return;
+    this.cb.onStageSelectChange?.({
+      stageNum: d.stageNum,
+      biomeName: d.biome.name,
+      isBoss: d.isBoss,
+      unlocked: d.unlocked,
+      stars: d.stars,
+      bestScore: d.bestScore,
+      totalShown: this.selectorMaxShown,
+      bestStage: this.bestStage,
+    });
+  }
+
+  useInventoryItem(itemId) {
+    if (this.mode !== 'playing') return false;
+    if (!store.consumeItem(itemId)) return false;
+    sound.unlock();
+    sound.powerup();
+    if (itemId === 'heart') {
+      this.stats.hp = Math.min(this.stats.maxHp, this.stats.hp + 1);
+      this._spawnBurst(this.player.x, this.player.y + 0.8, this.player.z, 0xff5e7e, 14, 5.0);
+      this._popText(this.player.x, this.player.y + 1.8, this.player.z, '+1 HP', 'heal');
+    } else if (POWERUPS[itemId]) {
+      const info = POWERUPS[itemId];
+      this.buffs[info.id] = Math.max(this.buffs[info.id], info.duration);
+      this._spawnBurst(this.player.x, this.player.y + 0.9, this.player.z, info.color, 18, 6.0);
+      this._popText(this.player.x, this.player.y + 1.9, this.player.z, `${info.name.toUpperCase()}!`, 'big');
+    }
+    this._emitHud();
+    return true;
+  }
+
   restartCurrentStage() {
     sound.unlock();
+    this.stageKos = 0;
     this.stats.hp = Math.max(2, this.stats.hp);
+    this._setSceneVisibilityForMode('playing');
     this.loadStage(this.stageNum, false);
     this.mode = 'playing';
     this.cb.onModeChange?.('playing');
@@ -1138,6 +1264,40 @@ export class MochiGameEngine {
       return;
     }
 
+    // 3D Stage Selector diorama carousel animation
+    if (this.mode === 'stageselect') {
+      const targetScroll = this.selectedStage - 1;
+      this.selectorScroll = lerp(this.selectorScroll, targetScroll, clamp(8.5 * dt, 0, 1));
+      const spacing = 5.4;
+      for (let i = 0; i < this.selectorDioramas.length; i++) {
+        const d = this.selectorDioramas[i];
+        const offset = i - this.selectorScroll;
+        const absOff = Math.abs(offset);
+        d.group.position.set(
+          offset * spacing,
+          Math.sin(this.time * 2.1 + i * 0.9) * 0.22 - Math.min(1.4, absOff * 0.45),
+          -absOff * 2.2
+        );
+        const s = clamp(1.18 - absOff * 0.28, 0.56, 1.18);
+        d.group.scale.setScalar(s);
+        d.group.rotation.y = this.time * (i === targetScroll ? 0.52 : 0.18) + i * 0.3;
+        if (d.crownGroup) {
+          d.crownGroup.position.y = 2.2 + Math.sin(this.time * 3.5 + i) * 0.12;
+          d.crownGroup.rotation.y = -this.time * 1.1;
+        }
+        if (d.starsGroup) {
+          d.starsGroup.rotation.y = Math.sin(this.time * 1.4 + i) * 0.18;
+        }
+        if (d.lockObj) {
+          d.lockObj.rotation.y = this.time * 0.45;
+        }
+        if (d.prop) {
+          d.prop.rotation.y = this.time * 1.6;
+        }
+      }
+      return;
+    }
+
     // Hit-stop freeze frame for juicy sword hits!
     if (this.hitStopTimer > 0) {
       this.hitStopTimer -= dt;
@@ -1476,6 +1636,8 @@ export class MochiGameEngine {
       e.alive = false;
       e.visual.root.visible = false;
       this.kos += 1;
+      this.stageKos += 1;
+      store.addCoins(e.type === 'boss' ? 25 : 5);
       this._addScore(e.score);
       this._grantXp(e.xp);
       this._spawnBurst(e.x, e.y + e.height * 0.5, e.z, e.type === 'boss' ? 0xffd166 : 0xff7eb3, e.type === 'boss' ? 30 : 16, 6.8);
@@ -1641,11 +1803,13 @@ export class MochiGameEngine {
         item.mesh.visible = false;
         if (item.type === 'coin') {
           sound.coin();
+          store.addCoins(1);
           this._addScore(item.value);
           this._grantXp(item.xp);
           this._spawnBurst(item.x, item.mesh.position.y, item.z, 0xffe066, 6, 3.2);
         } else if (item.type === 'star') {
           sound.coin();
+          store.addCoins(5);
           this._addScore(item.value);
           this._grantXp(item.xp);
           this._spawnBurst(item.x, item.mesh.position.y, item.z, 0x7ef7ff, 12, 4.6);
@@ -1869,10 +2033,19 @@ export class MochiGameEngine {
     if (d < g.radius && Math.abs(p.y - g.y) < 2.2) {
       sound.stageClear();
       const bonus = 150 + this.stageNum * 50;
+      const coinBonus = 20 + this.stageNum * 5;
+      const stars =
+        1 + (this.stats.hp >= this.stats.maxHp ? 1 : 0) + (this.stageKos >= 2 ? 1 : 0);
+      store.addCoins(coinBonus);
+      store.recordStageClear(this.stageNum, this.score + bonus, Math.min(3, stars));
+      this.stageKos = 0;
+
       this._addScore(bonus);
       this._grantXp(55 + this.stageNum * 12);
       this._spawnBurst(g.x, g.y + 1.6, g.z, 0xffe066, 28, 7.5);
-      this._popText(g.x, g.y + 2.7, g.z, `STAGE CLEAR +${bonus}`, 'big');
+      this._popText(g.x, g.y + 2.7, g.z, `STAGE CLEAR +${coinBonus}🪙`, 'big');
+      // Age-compliant post-stage interstitial hook (no-op while adsEnabled is false or adsRemoved)
+      store.maybeShowInterstitial(this.stageNum).catch(() => {});
       if (this.mode === 'playing') {
         this.mode = 'stageclear';
         this.stageClearTimer = 1.25;
@@ -1902,6 +2075,8 @@ export class MochiGameEngine {
       stage: this.stageNum,
       score: this.score,
       kos: this.kos,
+      walletCoins: store.walletCoins,
+      inventory: { ...store.inventory },
       buffs: { ...this.buffs },
       dashCdRatio: clamp(p.dashCdTimer / this.stats.dashCooldown, 0, 1),
       boss: boss ? { name: boss.name, hp: boss.hp, maxHp: boss.maxHp } : null,
@@ -1917,6 +2092,19 @@ export class MochiGameEngine {
     this.camYaw = lerp(this.camYaw, this.camYawTarget, clamp(8 * dt, 0, 1));
     const p = this.player;
 
+    if (this.mode === 'stageselect') {
+      const portrait = this.camera.aspect < 0.85;
+      const targetPos = new THREE.Vector3(0, portrait ? 3.2 : 2.6, portrait ? 10.6 : 8.4);
+      this.camPos.lerp(targetPos, clamp(6 * dt, 0, 1));
+      this.camLook.lerp(new THREE.Vector3(0, 0.25, 0), clamp(7 * dt, 0, 1));
+      this.camera.position.copy(this.camPos);
+      this.camera.lookAt(this.camLook);
+      this.sunLight.position.set(10, 18, 12);
+      this.sunLight.target.position.set(0, 0, 0);
+      this.skyMesh.position.copy(this.camera.position);
+      return;
+    }
+
     if (this.mode === 'title') {
       const dist = 5.4;
       const targetPos = new THREE.Vector3(
@@ -1926,7 +2114,7 @@ export class MochiGameEngine {
       );
       this.camPos.lerp(targetPos, clamp(4 * dt, 0, 1));
       // Frame Mochi cleanly in the upper-middle viewport above the bottom title card!
-      this.camLook.lerp(new THREE.Vector3(0, -0.35, 2.0), clamp(5 * dt, 0, 1));
+      this.camLook.lerp(new THREE.Vector3(0, -0.68, 2.0), clamp(5 * dt, 0, 1));
     } else {
       const portrait = this.camera.aspect < 0.85;
       const dist = portrait ? 11.4 : 10.2;
