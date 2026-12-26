@@ -39,6 +39,31 @@ A cute, touch-friendly 3D infinite-stage action platformer built with **Three.js
    - Choose `patch`, `minor`, or `major`, optionally add extra release notes, and toggle automatic APK attachment.
    - Automatically bumps `package.json`, increments `versionCode` and updates `versionName` in `android/app/build.gradle`, commits & pushes tag `vX.Y.Z`, creates the GitHub Release, and chains into `build-apk.yml` to attach the APK.
 
+## Commit, Push & Release (Quick Reference)
+
+Full step-by-step instructions, Android release signing setup, Play Store checklist, and troubleshooting are in **[RELEASING.md](./RELEASING.md)**.
+
+```bash
+# Everyday update (auto-deploys to GitHub Pages on push to main)
+npm run build
+git add .
+git commit -m "feat: describe your change"
+git push origin main
+
+# Sync web changes into the local Capacitor Android project
+npx cap sync android
+```
+
+### Trigger Releases from CLI (or GitHub Actions tab)
+
+```bash
+# Build & attach an Android APK for the current version
+gh workflow run build-apk.yml -R krushildhamelia/mochi-blade --ref main -f create_release=true -f release_type=debug
+
+# Bump version (patch | minor | major), sync Android versionCode/versionName, tag, release & attach APK
+gh workflow run bump-and-release.yml -R krushildhamelia/mochi-blade --ref main -f bump=patch -f build_apk=true
+```
+
 ## Local Development
 
 ```bash

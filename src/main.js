@@ -250,3 +250,10 @@ function bindTouchButton(id, onPress) {
 bindTouchButton('btn-jump', () => engine.triggerJump());
 bindTouchButton('btn-slash', () => engine.triggerSlash());
 bindTouchButton('btn-dash', () => engine.triggerDash());
+
+// Auto-pause when switching apps, minimizing, or locking iPad/Android
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    engine.setPaused(true);
+  }
+});
