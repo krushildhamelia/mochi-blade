@@ -303,8 +303,9 @@ export class MochiGameEngine {
       comboStep: 0,
       squashY: 1,
       squashXZ: 1,
+      respawnFreezeTimer: 0,
       lastSafeX: 0,
-      lastSafeY: 0.4,
+      lastSafeY: 0,
       lastSafeZ: 2.2,
     };
   }
@@ -842,8 +843,9 @@ export class MochiGameEngine {
     this.player.vz = 0;
     this.player.yaw = Math.PI;
     this.player.lastSafeX = this.stage.spawn.x;
-    this.player.lastSafeY = this.stage.spawn.y + 0.2;
+    this.player.lastSafeY = 0;
     this.player.lastSafeZ = this.stage.spawn.z;
+    this.player.respawnFreezeTimer = 0;
     this.hero.root.position.set(this.player.x, this.player.y, this.player.z);
 
     if (isTitlePreview) {
@@ -1177,6 +1179,98 @@ export class MochiGameEngine {
     }
   }
 
+  _isSafeRespawnSpot(x, y, z) {
+    if (!this.stage) return false;
+    const r = PHYSICS.PLAYER_RADIUS + 0.12;
+    const h = PHYSICS.PLAYER_HEIGHT;
+    // Ensure spot has solid floor directly underneath and no solid wall/crate blocking head/body
+    let hasFloor = false;
+    for (let i = 0; i < this.stage.solids.length; i++) {
+      const b = this.stage.solids[i];
+      if (!b.active) continue;
+      if (b.kind === 'crate' || b.kind === 'wall') {
+        if (
+          x + r > b.minX &&
+          x - r < b.maxX &&
+          y + h > b.minY + 0.15 &&
+          y + 0.15 < b.maxY &&
+          z + r > b.minZ &&
+          z - r < b.maxZ
+        ) {
+          return false;
+        }
+      } else if (
+        x >= b.minX + 0.35 &&
+        x <= b.maxX - 0.35 &&
+        z >= b.minZ + 0.35 &&
+        z <= b.maxZ - 0.35 &&
+        Math.abs(b.maxY - y) < 0.35
+      ) {
+        hasFloor = true;
+      }
+    }
+    if (!hasFloor) return false;
+
+    // Keep respawn spot clear of spinners and spike tiles
+    for (let i = 0; i < this.stage.hazards.length; i++) {
+      const hz = this.stage.hazards[i];
+      if (Math.abs(hz.y - y) > 1.2) continue;
+      const safeDist = hz.type === 'spinner' ? hz.length * 0.5 + 0.85 : hz.size * 0.5 + 0.75;
+      if (Math.hypot(x - hz.x, z - hz.z) < safeDist) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  _respawnFromVoid() {
+    const p = this.player;
+    // Always deduct 1 heart on a void fall (prevents infinite invulnerable fall loops!)
+    this.stats.hp = Math.max(0, this.stats.hp - 1);
+    sound.hurt();
+    this._addShake(0.28, 0.18);
+
+    if (this.stats.hp <= 0) {
+      this.mode = 'gameover';
+      this.cb.onGameOver?.(this.stageNum, this.score, this.kos);
+      this._emitHud();
+      return;
+    }
+
+    // Verify lastSafe spot is still solid; otherwise fall back to stage spawn!
+    let rx = p.lastSafeX;
+    let ry = p.lastSafeY;
+    let rz = p.lastSafeZ;
+    if (!this._isSafeRespawnSpot(rx, ry, rz)) {
+      rx = this.stage.spawn.x;
+      ry = this.stage.spawn.y;
+      rz = this.stage.spawn.z;
+    }
+
+    p.x = rx;
+    p.y = ry + 0.28;
+    p.z = rz;
+    p.vx = 0;
+    p.vy = 0;
+    p.vz = 0;
+    p.dashTimer = 0;
+    p.groundSolid = null;
+    p.grounded = false;
+    p.jumpsUsed = 0;
+    p.invulnTimer = 1.6;
+    p.respawnFreezeTimer = 0.38; // Brief calm settle so holding joystick won't walk right off again!
+    p.squashY = 1.22;
+    p.squashXZ = 0.84;
+
+    this.input.jumpBuffer = 0;
+    this.input.dashQueued = false;
+    this.input.slashQueued = false;
+
+    this._spawnBurst(p.x, p.y + 0.6, p.z, 0x7ef7ff, 18, 4.8);
+    this._popText(p.x, p.y + 1.85, p.z, '-1', 'hurt');
+    this._emitHud();
+  }
+
   _damagePlayer(amount, knockX = 0, knockZ = 0) {
     if (this.player.invulnTimer > 0 || this.player.dashTimer > 0 || this.mode !== 'playing') return;
 
@@ -1342,9 +1436,15 @@ export class MochiGameEngine {
     p.invulnTimer = Math.max(0, p.invulnTimer - dt);
     p.dashCdTimer = Math.max(0, p.dashCdTimer - dt);
     p.slashCdTimer = Math.max(0, p.slashCdTimer - dt);
+    p.respawnFreezeTimer = Math.max(0, (p.respawnFreezeTimer || 0) - dt);
     this.input.jumpBuffer = Math.max(0, this.input.jumpBuffer - dt);
 
-    const mv = this._getMoveVector();
+    const rawMv = this._getMoveVector();
+    const mv = p.respawnFreezeTimer > 0 ? { dx: 0, dz: 0, mag: 0 } : rawMv;
+    if (p.respawnFreezeTimer > 0) {
+      this.input.jumpBuffer = 0;
+      this.input.dashQueued = false;
+    }
     const speedMult = this.buffs.turbo > 0 ? 1.38 : 1.0;
     const targetSpeed = this.stats.runSpeed * speedMult;
 
@@ -1459,11 +1559,32 @@ export class MochiGameEngine {
       this._spawnBurst(p.x, p.y + 0.05, p.z, 0xffffff, 7, 2.6);
     }
 
-    // Save last safe grounded non-moving platform position for gentle void recovery
-    if (col.grounded && col.groundSolid && col.groundSolid.kind !== 'crate' && col.groundSolid.kind !== 'moving') {
-      p.lastSafeX = p.x;
-      p.lastSafeY = p.y + 0.25;
-      p.lastSafeZ = p.z;
+    // Save safe grounded checkpoint strictly INSIDE a static island (never on edges, crates, or moving ferries!)
+    if (
+      col.grounded &&
+      col.groundSolid &&
+      (col.groundSolid.kind === 'platform' ||
+        col.groundSolid.kind === 'start' ||
+        col.groundSolid.kind === 'goal' ||
+        col.groundSolid.kind === 'bonus')
+    ) {
+      const b = col.groundSolid;
+      const edgePad = Math.min(1.35, Math.min(b.w, b.d) * 0.28);
+      const sx = clamp(p.x, b.minX + edgePad, b.maxX - edgePad);
+      const sz = clamp(p.z, b.minZ + edgePad, b.maxZ - edgePad);
+      if (this._isSafeRespawnSpot(sx, b.maxY, sz)) {
+        p.lastSafeX = sx;
+        p.lastSafeY = b.maxY;
+        p.lastSafeZ = sz;
+      } else {
+        // Fallback to the island's safe entry spot (back center toward start)
+        const entryZ = b.maxZ - Math.min(1.9, b.d * 0.24);
+        if (this._isSafeRespawnSpot(b.cx, b.maxY, entryZ)) {
+          p.lastSafeX = b.cx;
+          p.lastSafeY = b.maxY;
+          p.lastSafeZ = entryZ;
+        }
+      }
     }
 
     // Stomp check on breakable crates
@@ -1475,18 +1596,11 @@ export class MochiGameEngine {
       }
     }
 
-    // Void fall check (costs 1 heart & returns to last safe island, or Game Over)
-    if (p.y < this.stage.killY) {
-      this._damagePlayer(1, 0, 0);
-      if (this.mode === 'playing') {
-        p.x = p.lastSafeX;
-        p.y = p.lastSafeY + 1.4;
-        p.z = p.lastSafeZ;
-        p.vx = 0;
-        p.vy = 0;
-        p.vz = 0;
-        this._spawnBurst(p.x, p.y + 0.5, p.z, 0x7ef7ff, 14, 4.5);
-      }
+    // Void fall check: trigger promptly below either stage floor or last safe island
+    const dynamicKillY = Math.max(this.stage.killY, p.lastSafeY - 12);
+    if (p.y < dynamicKillY) {
+      // Deduct 1 heart (shield does NOT save from void falls), then drop cleanly onto safe interior ground!
+      this._respawnFromVoid();
     }
 
     // Relax squash-and-stretch spring smoothly back to (1,1)

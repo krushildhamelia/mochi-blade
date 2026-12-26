@@ -567,3 +567,58 @@ document.addEventListener('visibilitychange', () => {
     engine.setPaused(true);
   }
 });
+
+// Prevent iPadOS / iOS Safari pinch-zoom and rapid double-tap zoom during gameplay
+const gameRoot = $('game-root');
+
+['gesturestart', 'gesturechange', 'gestureend'].forEach((evt) => {
+  document.addEventListener(
+    evt,
+    (e) => {
+      e.preventDefault();
+    },
+    { passive: false }
+  );
+});
+
+document.addEventListener(
+  'touchmove',
+  (e) => {
+    // Block pinch-to-zoom anywhere, and block scroll-bounce outside scrollable modals
+    if (e.touches.length > 1) {
+      e.preventDefault();
+      return;
+    }
+    if (!e.target.closest('.shop-card')) {
+      e.preventDefault();
+    }
+  },
+  { passive: false }
+);
+
+let lastTouchEndAt = 0;
+document.addEventListener(
+  'touchend',
+  (e) => {
+    const now = Date.now();
+    // Allow normal focus on number input in Parental Gate
+    if (e.target.closest('input, textarea, select')) {
+      lastTouchEndAt = now;
+      return;
+    }
+    if (now - lastTouchEndAt <= 320) {
+      e.preventDefault();
+      // Preserve crisp rapid taps on action buttons & UI buttons without triggering browser zoom
+      const btn = e.target.closest('button');
+      if (btn && !btn.disabled && !btn.classList.contains('touch-btn')) {
+        btn.click();
+      }
+    }
+    lastTouchEndAt = now;
+  },
+  { passive: false }
+);
+
+gameRoot.addEventListener('dblclick', (e) => {
+  e.preventDefault();
+});
